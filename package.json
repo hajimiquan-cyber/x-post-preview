@@ -1,0 +1,27 @@
+{
+  "name": "x-post-preview",
+  "version": "1.0.0",
+  "description": "Real-device-calibrated X (Twitter) iOS + Web dual first-impression feed previewer with a zero-server Slack Socket Mode bot.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "render": "node render_slack_preview.js"
+  },
+  "keywords": [
+    "twitter",
+    "x",
+    "post-preview",
+    "tweet-simulator",
+    "slack-bot",
+    "socket-mode",
+    "social-media",
+    "playwright"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

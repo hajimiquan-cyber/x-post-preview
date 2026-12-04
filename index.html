@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23000'/%3E%3Cpath fill='%23fff' d='M16.9 4.5h2.5l-5.5 6.3 6.5 8.7h-5.1l-4-5.2-4.5 5.2H4.3l5.9-6.7L4 4.5h5.2l3.6 4.8z'/%3E%3C/svg%3E">
+<title>X 双端预览</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --panel: #12141a;
+    --line: rgba(255,255,255,.08);
+    --text: #eef1f6;
+    --sub: #7f8899;
+    --blue: #1d9bf0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Helvetica Neue", "Noto Sans SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* 极简顶栏 */
+  .bar {
+    height: 46px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #101217;
+  }
+  .bar-l, .bar-r { display: flex; align-items: center; gap: 8px; }
+  .bar-title { font-size: 13.5px; font-weight: 600; color: #dce2ee; letter-spacing: .2px; }
+  .seg {
+    display: inline-flex;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--sub);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .seg button.active { background: rgba(255,255,255,.12); color: #fff; }
+  .btn {
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,.04);
+    color: #d6dce8;
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn:hover { background: rgba(255,255,255,.09); color: #fff; }
+  .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn-primary:hover { background: #1a8cd8; }
+
+  /* 极简双栏 */
+  .main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    height: calc(100vh - 46px);
+  }
+  @media (max-width: 1180px) {
+    body { overflow: auto; }
+    .main { grid-template-columns: 1fr; height: auto; }
+  }
+
+  /* Headless / Slack 出图模式（?headless=1 时隐藏顶栏和左栏，只留双端预览） */
+  body.headless { overflow: visible; background: #0c0d10; }
+  body.headless .bar, body.headless .editor { display: none; }
+  body.headless .main { display: block; height: auto; }
+  body.headless .stage { padding: 28px 34px; overflow: visible; justify-content: center; }
+
+  /* 左栏：只有一个输入框 + 上传区 */
+  .editor {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  textarea#txt {
+    flex: 1;
+    min-height: 280px;
+    width: 100%;
+    resize: none;
+    background: rgba(255,255,255,.03);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--text);
+    padding: 13px;
+    font-size: 14px;
+    line-height: 1.58;
+    font-family: inherit;
+    outline: none;
+  }
+  textarea#txt:focus { border-color: rgba(29,155,240,.55); }
+
+  .drop {
+    border: 1px dashed rgba(255,255,255,.16);
+    border-radius: 10px;
+    padding: 11px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--sub);
+    cursor: pointer;
+    background: rgba(255,255,255,.02);
+  }
+  .drop:hover, .drop.dragover { border-color: var(--blue); color: #dbeeff; background: rgba(29,155,240,.08); }
+
+  .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .thumbs:empty { display: none; }
+  .th {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--line);
+  }
+  .th img, .th video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .th-ops {
+    position: absolute; inset: 0; background: rgba(0,0,0,.62);
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    opacity: 0; transition: .12s;
+  }
+  .th:hover .th-ops { opacity: 1; }
+  .th-ops button {
+    border: none; background: rgba(255,255,255,.2); color: #fff;
+    width: 21px; height: 21px; border-radius: 5px; font-size: 11px; cursor: pointer;
+  }
+  .th-ops button:hover { background: var(--blue); }
+  .th-ops button.del:hover { background: #f4212e; }
+
+  .ed-foot { display: flex; justify-content: space-between; align-items: center; }
+  .ed-foot-l { display: flex; gap: 6px; }
+
+  /* 右栏舞台：纯净双端并排 */
+  .stage {
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 26px 24px 44px;
+    gap: 28px;
+    flex-wrap: nowrap;
+    background: radial-gradient(circle at 50% 0%, #161922 0%, #0b0c0f 72%);
+  }
+  @media (max-width: 1400px) {
+    .stage { flex-wrap: wrap; }
+  }
+
+  /* X 主题变量 */
+  .x-surface {
+    --x-bg: #ffffff;
+    --x-border: #eff3f4;
+    --x-text: #0f1419;
+    --x-sub: #536471;
+    --x-blue: #1d9bf0;
+    --x-icon: #536471;
+    background: var(--x-bg);
+    color: var(--x-text);
+  }
+  .x-surface.theme-dark {
+    --x-bg: #000000;
+    --x-border: #2f3336;
+    --x-text: #e7e9ea;
+    --x-sub: #71767b;
+    --x-icon: #71767b;
+  }
+
+  /* ================= 1. 手机端（实测 4 张 iPhone 真机截图校准：390pt · 9 视觉行内联 ... 显示更多 · 255×217 横滑卡） ================= */
+  .phone {
+    width: 410px;
+    padding: 10px;
+    border-radius: 48px;
+    background: linear-gradient(155deg, #2a2f3b, #14171f);
+    box-shadow: 0 28px 70px rgba(0,0,0,.58), inset 0 0 0 1px rgba(255,255,255,.1);
+    flex-shrink: 0;
+  }
+  .screen {
+    width: 390px;
+    height: 780px;
+    border-radius: 38px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    position: relative;
+    scrollbar-width: none;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+  .ios-status {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--x-bg);
+    height: 44px;
+    padding: 13px 26px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 14.5px; font-weight: 700;
+    border-bottom: 1px solid var(--x-border);
+  }
+  .ios-status-r { display: flex; align-items: center; gap: 6px; color: var(--x-text); }
+  .ios-fab {
+    position: sticky; bottom: 18px; float: right; margin-right: 16px; margin-top: -62px;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: #1d9bf0; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 300;
+    box-shadow: 0 4px 14px rgba(29,155,240,.42);
+    pointer-events: none; z-index: 15;
+  }
+
+  .phone .tweet {
+    padding: 11px 10px 10px 13px;
+    border-bottom: 1px solid var(--x-border);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .phone .t-av {
+    width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    background: #fff; border: 1px solid rgba(128,128,128,.18); margin-top: 1px;
+  }
+  .phone .t-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .phone .t-body { flex: 1; min-width: 0; }
+  .phone .t-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; line-height: 20px; }
+  .phone .t-author { display: flex; align-items: center; gap: 3px; min-width: 0; font-size: 15.5px; }
+  .phone .t-name { font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+  .phone .t-handle { color: var(--x-sub); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone .t-text {
+    margin-top: 2px;
+    font-size: 15.5px;
+    line-height: 21.5px;
+    color: var(--x-text);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .more-inline { color: var(--x-blue); cursor: pointer; user-select: none; white-space: nowrap; }
+  .more-inline:hover { text-decoration: underline; }
+
+  /* 手机端多图横滑（实测 255×217 = 1.175:1，间距 4pt，右侧露图 2） */
+  .phone .media-carousel {
+    margin-top: 10px;
+    margin-right: -10px;
+    padding-right: 10px;
+    display: flex; gap: 4px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab;
+  }
+  .phone .media-carousel::-webkit-scrollbar { display: none; }
+  .phone .media-carousel:active { cursor: grabbing; }
+  .phone .c-card {
+    flex: 0 0 255px; height: 217px;
+    border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(128,128,128,.22); background: #000; scroll-snap-align: start;
+  }
+  .phone .c-card img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+
+  /* ================= 2. 网页端（实拍左右擦除 1-2px 校准：600px · 15px/20px · 412×350 横滑卡） ================= */
+  .web {
+    width: 600px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 24px 64px rgba(0,0,0,.48);
+    flex-shrink: 0;
+  }
+  .web .tweet {
+    padding: 12px 16px 11px;
+    border-bottom: 1px solid var(--x-border);
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .web .t-av {
+    width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    background: #fff; border: 1px solid rgba(128,128,128,.2);
+  }
+  .web .t-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .web .t-body { flex: 1; min-width: 0; }
+  .web .t-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 20px; }
+  .web .t-author { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 15px; }
+  .web .t-name { font-weight: 700; white-space: nowrap; }
+  .web .t-handle { color: var(--x-sub); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .web .t-text {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 20px;
+    color: var(--x-text);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .more-block { color: var(--x-blue); font-size: 15px; line-height: 20px; cursor: pointer; display: inline-block; user-select: none; }
+  .more-block:hover { text-decoration: underline; }
+
+  .web .media-carousel {
+    margin-top: 10px;
+    margin-right: -16px;
+    padding-right: 16px;
+    display: flex; gap: 6px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab;
+  }
+  .web .media-carousel::-webkit-scrollbar { display: none; }
+  .web .media-carousel:active { cursor: grabbing; }
+  .web .c-card {
+    flex: 0 0 412px; height: 350px;
+    border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(128,128,128,.22); background: #000; scroll-snap-align: start;
+  }
+  .web .c-card img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+
+  /* 共用媒体与互动栏 */
+  .t-text .hl { color: var(--x-blue); }
+  .media-single {
+    margin-top: 10px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(128,128,128,.22);
+    background: #000;
+    width: 100%;
+    position: relative;
+  }
+  .media-single img, .media-single video {
+    width: 100%; height: 100%; object-fit: cover; object-position: center; display: block;
+  }
+  /* 视频还原真实官网静音信息流观感：平时不压居中大蓝按钮，仅留右下角静音标，鼠标悬停才显播放键 */
+  .vid-play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(29,155,240,.88); border: 2.5px solid #fff;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    opacity: 0; transition: opacity .16s;
+  }
+  .media-single:hover .vid-play:not(.playing) { opacity: 1; }
+  .vid-mute {
+    position: absolute; right: 10px; bottom: 10px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: rgba(0,0,0,.68); color: #fff; border: none;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  .t-acts {
+    margin-top: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    color: var(--x-icon); font-size: 13px; padding-right: 4px;
+  }
+  .act { display: inline-flex; align-items: center; gap: 4px; }
+  .act svg { width: 17px; height: 17px; fill: currentColor; }
+
+  .ctx {
+    padding: 11px 14px 10px 13px;
+    border-bottom: 1px solid var(--x-border);
+    display: flex; gap: 10px; opacity: .34; pointer-events: none;
+  }
+  .ctx-av { width: 38px; height: 38px; border-radius: 50%; background: var(--x-border); flex-shrink: 0; }
+  .ctx-ls { flex: 1; display: flex; flex-direction: column; gap: 7px; padding-top: 3px; }
+  .ctx-l { height: 10px; border-radius: 5px; background: var(--x-border); }
+
+  /* 隐藏 DOM 行数实测尺（用来精确复现 iPhone 9 视觉行截断） */
+  #iosRuler {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 317px; /* 390 - 13 - 40 - 10 - 10 = 317px，实测 19-20 汉字/行 */
+    font-size: 15.5px;
+    line-height: 21.5px;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", "Helvetica Neue", "Noto Sans SC", sans-serif;
+    white-space: pre-wrap;
+    word-break: break-word;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(14px);
+    background: #1f2430; color: #fff; border: 1px solid rgba(255,255,255,.12);
+    padding: 8px 14px; border-radius: 9px; font-size: 12.5px;
+    opacity: 0; pointer-events: none; transition: .18s; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-l">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    <span class="bar-title">推特双端预览</span>
+  </div>
+  <div class="bar-r">
+    <div class="seg" id="themeSeg">
+      <button class="active" data-theme="light">浅色</button>
+      <button data-theme="dark">纯黑</button>
+    </div>
+    <button class="btn" id="btnClear">清空</button>
+    <button class="btn" id="btnSlack">发到 Slack</button>
+    <button class="btn btn-primary" id="btnExport">导出双端图</button>
+  </div>
+</div>
+
+<div class="main">
+  <section class="editor">
+    <textarea id="txt" placeholder="粘贴文案，右侧直接看手机端和网页端刷到的样子…"></textarea>
+    <div class="drop" id="drop">
+      拖入 / 点击上传 <strong>图片（1–4张）</strong> 或 <strong>视频（MP4/MOV）</strong>，或 <strong>Cmd+V</strong> 粘贴
+      <input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="ed-foot">
+      <div class="ed-foot-l">
+        <button class="btn" id="btnSampleVid">单图示例</button>
+        <button class="btn" id="btnSampleImg">三图示例</button>
+      </div>
+      <button class="btn" id="btnExpand">展开全文</button>
+    </div>
+  </section>
+
+  <main class="stage" id="stage"></main>
+</div>
+
+<div id="iosRuler"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+function svgDataUrl(svg) {
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
+}
+
+const DEFAULT_AVATAR = svgDataUrl(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
+  <rect width="80" height="80" rx="40" fill="#0F1419"/>
+  <path d="M44.3 36.7 59.6 19h-3.6L42.7 34.4 32.1 19H20l16 23.3L20 61h3.6l14-16.3L48.8 61H61L44.3 36.7Zm-5 5.8-1.6-2.3L24.9 21.7h5.6l10.4 14.9 1.6 2.3 13.5 19.4h-5.6L39.3 42.5Z" fill="#FFFFFF"/>
+</svg>`);
+
+function makeDemoCard(kicker, headline, metric, accent) {
+  return svgDataUrl(`
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0E14"/>
+      <stop offset="100%" stop-color="#161B26"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <circle cx="800" cy="450" r="360" fill="${accent}" opacity="0.12"/>
+  <rect x="330" y="96" width="940" height="708" rx="32" fill="#0F141E" fill-opacity="0.72" stroke="#2D3648" stroke-width="2"/>
+  <text x="800" y="220" text-anchor="middle" fill="${accent}" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="30" font-weight="700" letter-spacing="4">${kicker}</text>
+  <text x="800" y="340" text-anchor="middle" fill="#F8FAFC" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="60" font-weight="800">${headline}</text>
+  <text x="800" y="555" text-anchor="middle" fill="${accent}" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="168" font-weight="800">${metric}</text>
+  <text x="800" y="700" text-anchor="middle" fill="#94A3B8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28">Safe-Zone Centered · Real iOS + Web Dual Preview</text>
+</svg>`);
+}
+
+const SAMPLE_VID = {
+  text: `为什么你精心写的推文，手机端刷到时第一眼就被截断在最尴尬的位置？
+
+我们实测校准了 2026 年 X（Twitter）真实的信息流渲染规则：
+
+1. iPhone 端严格按「9 个视觉行」（含空行）折行，在行尾内联显示 "... 显示更多"
+2. 网页端按官方权重引擎（中文/Emoji = 2，URL = 23，英文 = 1）在约 275 权重附近回退到句末换行折叠
+3. 发 2~4 张图时，信息流不再是老式网格，而是 1.175:1 横向画廊 + 第二张图右侧露边预览
+
+发帖前先看一眼手机端 + 网页端真实刷到的第一眼效果，再决定把核心钩子放在第几行。
+
+也可以直接接入 Slack 机器人：在团队频道发文案 + 图/视频，几秒内自动回传双端预览图。
+#XPreview #ContentOps #OpenSource`,
+  media: [
+    { kind: 'image', name: 'cover_demo.svg', src: makeDemoCard('FIRST-IMPRESSION CHECK', 'Phone 9-Line Fold vs Web Feed', '1 : 1', '#1D9BF0'), w: 1600, h: 900 }
+  ]
+};
+
+const SAMPLE_IMG = {
+  text: `发 2~4 张配图时，X 手机端与网页端都会把第一张图裁成约 1.175:1 的横向滑动卡片，右侧露出第二张图的边缘。
+
+很多 16:9 横图左右边缘的文字，在信息流第一眼就会被裁掉——用这个双端模拟器提前扫一眼，能直接避坑。
+
+重点建议：
+1. 手机端前 9 行（含空行）一定要把最强钩子写完
+2. 多图封面核心信息尽量集中在中间安全区，避免贴左右边
+3. 接入 Slack 后，团队审稿不用反复切工具，发消息即出预览`,
+  media: [
+    { kind: 'image', name: 'card_1.svg', src: makeDemoCard('SLIDE 01 / 03', 'iOS 9-Line Truncation', '9 Lines', '#1D9BF0'), w: 1600, h: 900 },
+    { kind: 'image', name: 'card_2.svg', src: makeDemoCard('SLIDE 02 / 03', 'Multi-Image Carousel Crop', '1.175:1', '#10B981'), w: 1600, h: 900 },
+    { kind: 'image', name: 'card_3.svg', src: makeDemoCard('SLIDE 03 / 03', 'Zero-Server Slack Bot', 'Socket', '#F59E0B'), w: 1600, h: 900 }
+  ]
+};
+
+const state = {
+  name: 'X Creator',
+  handle: '@x_creator',
+  time: '刚刚',
+  avatar: DEFAULT_AVATAR,
+  theme: 'light',
+  expanded: false,
+  text: SAMPLE_IMG.text,
+  media: SAMPLE_IMG.media.map(x => ({ ...x }))
+};
+
+// ================= X 官方权重引擎（URL=23权重，复合 Emoji=2权重） =================
+const URL_RE = /https?:\/\/[^\s\u4e00-\u9fa5]+|(?:^|[\s(（])(?:[a-zA-Z0-9-]+\.)+(?:com|cn|io|ai|org|net|xyz|co|app|gg|me|tv|news)(?:\/[^\s\u4e00-\u9fa5]*)?/g;
+const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('zh', { granularity: 'grapheme' }) : null;
+const toGraphemes = s => segmenter ? Array.from(segmenter.segment(s), x => x.segment) : Array.from(s);
+
+function graphemeWeight(g) {
+  if (/\p{Extended_Pictographic}|\uFE0F|\u20E3|\u200D/u.test(g)) return 2;
+  const cp = g.codePointAt(0);
+  if (cp <= 0x10FF || (cp >= 0x2000 && cp <= 0x200D) || (cp >= 0x2010 && cp <= 0x201F) || (cp >= 0x2032 && cp <= 0x2037)) return 1;
+  return 2;
+}
+
+function tokenizeX(text) {
+  const tokens = [];
+  let last = 0;
+  URL_RE.lastIndex = 0;
+  let m;
+  while ((m = URL_RE.exec(text)) !== null) {
+    let start = m.index, raw = m[0];
+    const lead = raw.match(/^[\s(（]+/);
+    if (lead) { start += lead[0].length; raw = raw.slice(lead[0].length); }
+    if (start > last) {
+      for (const g of toGraphemes(text.slice(last, start))) tokens.push({ text: g, w: graphemeWeight(g), isUrl: false });
+    }
+    tokens.push({ text: raw, w: 23, isUrl: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) {
+    for (const g of toGraphemes(text.slice(last))) tokens.push({ text: g, w: graphemeWeight(g), isUrl: false });
+  }
+  return tokens;
+}
+
+// 手机端：4 张真机截图实证规律 —— 严格 9 视觉行（含空行）处同行内联 "... 显示更多"（或 280 权重先到）
+function foldPhone(text) {
+  const tokens = tokenizeX(text);
+  const ruler = document.getElementById('iosRuler');
+  const maxH = 9 * 21.5 + 2; // 9 视觉行
+
+  // 先按 280 权重上界截取候选
+  let w = 0, wLimitIdx = tokens.length;
+  for (let i = 0; i < tokens.length; i++) {
+    if (w + tokens[i].w > 280) { wLimitIdx = i; break; }
+    w += tokens[i].w;
+  }
+
+  ruler.textContent = text;
+  const fullFitsLines = ruler.scrollHeight <= maxH;
+  if (wLimitIdx >= tokens.length && fullFitsLines) {
+    return { folded: false, visible: text };
+  }
+
+  // 二分查找能连同 "... 显示更多" 一起放进 9 视觉行（且 <= 280 权重）的最大 token 下标
+  let lo = 0, hi = wLimitIdx;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const cand = tokens.slice(0, mid).map(t => t.text).join('').replace(/\n+$/, '');
+    ruler.textContent = cand + '... 显示更多';
+    if (ruler.scrollHeight <= maxH) lo = mid;
+    else hi = mid - 1;
+  }
+  const visible = tokens.slice(0, lo).map(t => t.text).join('').replace(/[，,、；;：:。！？“”「」『』\s\n]+$/, '');
+  return { folded: true, visible };
+}
+
+// 网页端：实拍截图校准 —— 275 权重内优先回退到句末标点/换行，独立一行「显示更多」
+function foldWeb(text) {
+  const tokens = tokenizeX(text);
+  let w = 0, nl = 0, cutIdx = tokens.length, reason = '';
+  for (let i = 0; i < tokens.length; i++) {
+    if (w + tokens[i].w > 275) { cutIdx = i; reason = 'weight'; break; }
+    w += tokens[i].w;
+    if (tokens[i].text === '\n') {
+      nl++;
+      if (nl >= 10 && i < tokens.length - 1) { cutIdx = i; reason = 'lines'; break; }
+    }
+  }
+  if (cutIdx >= tokens.length) return { folded: false, visible: text };
+
+  let cleanCut = cutIdx;
+  if (reason === 'weight') {
+    const lookback = Math.max(0, cutIdx - 28);
+    const hard = new Set(['\n', '。', '！', '？', '!', '?', '；', ';']);
+    let hit = false;
+    for (let i = cutIdx; i >= lookback; i--) {
+      if (i > 0 && hard.has(tokens[i - 1].text)) { cleanCut = i; hit = true; break; }
+    }
+    if (!hit) {
+      const soft = new Set(['，', ',', '、', ' ', '：', ':']);
+      for (let i = cutIdx; i >= lookback; i--) {
+        if (i > 0 && soft.has(tokens[i - 1].text)) { cleanCut = i; break; }
+      }
+    }
+  }
+  const visible = tokens.slice(0, cleanCut).map(t => t.text).join('').replace(/\n+$/, '');
+  return { folded: true, visible };
+}
+
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function fmtText(s) {
+  const tokens = tokenizeX(s);
+  let out = '', buf = '';
+  const flush = () => {
+    if (!buf) return;
+    out += esc(buf)
+      .replace(/(#[\u4e00-\u9fa5A-Za-z0-9_]+)/g, '<span class="hl">$1</span>')
+      .replace(/(@[A-Za-z0-9_]+)/g, '<span class="hl">$1</span>');
+    buf = '';
+  };
+  for (const t of tokens) {
+    if (t.isUrl) {
+      flush();
+      const short = t.text.replace(/^https?:\/\//, '');
+      out += `<span class="hl">${esc(short.length > 30 ? short.slice(0, 29) + '…' : short)}</span>`;
+    } else buf += t.text;
+  }
+  flush();
+  return out;
+}
+
+const clampAr = (w, h) => (!w || !h) ? 16 / 9 : Math.max(0.75, Math.min(2.0, w / h));
+
+const SVG = {
+  blue: `<svg width="16" height="16" viewBox="0 0 22 22" style="flex-shrink:0"><path fill="#1D9BF0" d="M20.396 11c-.018-.646-.215-1.275-.57-1.816-.354-.54-.852-.972-1.438-1.246.223-.607.27-1.264.14-1.897-.131-.634-.437-1.218-.882-1.687-.47-.445-1.053-.75-1.687-.882-.633-.13-1.29-.083-1.897.14-.273-.587-.704-1.086-1.245-1.44S11.647 1.62 11 1.604c-.646.017-1.273.213-1.813.568s-.969.854-1.24 1.44c-.608-.223-1.267-.272-1.902-.14-.635.13-1.22.436-1.69.882-.445.47-.749 1.055-.878 1.688-.13.633-.08 1.29.144 1.896-.587.274-1.087.705-1.443 1.245-.356.54-.555 1.17-.574 1.817.02.647.218 1.276.574 1.817.356.54.856.972 1.443 1.245-.224.606-.274 1.263-.144 1.896.13.634.433 1.218.877 1.688.47.443 1.054.747 1.687.878.633.132 1.29.084 1.897-.136.274.586.705 1.084 1.246 1.439.54.354 1.17.551 1.816.569.647-.016 1.276-.213 1.817-.567s.972-.854 1.245-1.44c.604.239 1.266.296 1.903.164.636-.132 1.22-.447 1.68-.907.46-.46.776-1.044.908-1.681s.075-1.299-.165-1.903c.586-.274 1.084-.705 1.439-1.246.354-.54.551-1.17.569-1.816zM9.662 14.85l-3.429-3.428 1.293-1.302 2.072 2.072 4.4-4.794 1.347 1.246z"/></svg>`,
+  reply: `<svg viewBox="0 0 24 24"><path d="M1.751 10c0-4.42 3.584-8 8.005-8h4.366c4.49 0 8.129 3.64 8.129 8.13 0 2.96-1.607 5.68-4.196 7.11l-8.054 4.46v-3.69h-.067c-4.49.1-8.183-3.51-8.183-8.01zm8.005-6c-3.317 0-6.005 2.69-6.005 6 0 3.37 2.77 6.08 6.138 6.01l.351-.01h1.761v2.3l5.087-2.81c1.951-1.08 3.163-3.13 3.163-5.36 0-3.39-2.744-6.13-6.129-6.13H9.756z"/></svg>`,
+  rt: `<svg viewBox="0 0 24 24"><path d="M4.5 3.88l4.432 4.14-1.364 1.46L5.5 7.55V16c0 1.1.896 2 2 2H13v2H7.5c-2.209 0-4-1.79-4-4V7.55L1.432 9.48.068 8.02 4.5 3.88zM16.5 6H11V4h5.5c2.209 0 4 1.79 4 4v8.45l2.068-1.93 1.364 1.46-4.432 4.14-4.432-4.14 1.364-1.46 2.068 1.93V8c0-1.1-.896-2-2-2z"/></svg>`,
+  like: `<svg viewBox="0 0 24 24"><path d="M16.697 5.5c-1.222-.06-2.679.51-3.89 2.16l-.805 1.09-.806-1.09C9.984 6.01 8.526 5.44 7.304 5.5c-1.243.07-2.349.78-2.91 1.91-.552 1.12-.633 2.78.479 4.82 1.074 1.97 3.257 4.27 7.129 6.61 3.87-2.34 6.052-4.64 7.126-6.61 1.111-2.04 1.03-3.7.477-4.82-.561-1.13-1.666-1.84-2.908-1.91zm4.187 7.69c-1.351 2.48-4.001 5.12-8.379 7.67l-.503.3-.504-.3c-4.379-2.55-7.029-5.19-8.382-7.67-1.36-2.5-1.41-4.86-.514-6.67.887-1.79 2.647-2.91 4.601-3.01 1.651-.09 3.368.56 4.798 2.01 1.429-1.45 3.146-2.1 4.796-2.01 1.954.1 3.714 1.22 4.601 3.01.896 1.81.846 4.17-.514 6.67z"/></svg>`,
+  views: `<svg viewBox="0 0 24 24"><path d="M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z"/></svg>`,
+  bm: `<svg viewBox="0 0 24 24"><path d="M4 4.5C4 3.12 5.119 2 6.5 2h11C18.881 2 20 3.12 20 4.5v18.44l-8-5.71-8 5.71V4.5zM6.5 4c-.276 0-.5.22-.5.5v14.56l6-4.29 6 4.29V4.5c0-.28-.224-.5-.5-.5h-11z"/></svg>`,
+  share: `<svg viewBox="0 0 24 24"><path d="M12 2.59l5.7 5.7-1.41 1.42L13 6.41V16h-2V6.41l-3.3 3.3-1.41-1.42L12 2.59zM21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z"/></svg>`,
+  xRight: `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="opacity:.78"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>`,
+  more: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 12c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2zm9 2c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm7 0c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"/></svg>`,
+  play: `<svg width="20" height="20" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>`,
+  muted: `<svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>`
+};
+
+function renderMedia() {
+  const m = state.media;
+  if (!m.length) return '';
+  if (m[0].kind === 'video') {
+    const v = m[0];
+    const vSrc = v.src.startsWith('blob:') || v.src.includes('#') ? v.src : `${v.src}#t=0.05`;
+    return `<div class="media-single" style="aspect-ratio:${clampAr(v.w, v.h).toFixed(3)}" data-vidwrap="1">
+      <video src="${vSrc}" muted playsinline loop preload="auto"></video>
+      <div class="vid-play" data-vidplay="1">${SVG.play}</div>
+      <button class="vid-mute" data-vidmute="1" title="切换静音">${SVG.muted}</button>
+    </div>`;
+  }
+  if (m.length === 1) {
+    const im = m[0];
+    return `<div class="media-single" style="aspect-ratio:${clampAr(im.w, im.h).toFixed(3)}"><img src="${im.src}" alt=""></div>`;
+  }
+  return `<div class="media-carousel" data-carousel="1">
+    ${m.map(im => `<div class="c-card"><img src="${im.src}" alt=""></div>`).join('')}
+  </div>`;
+}
+
+function renderTweet(target) {
+  const isIos = target === 'ios';
+  const fold = isIos ? foldPhone(state.text) : foldWeb(state.text);
+
+  let textHtml = '';
+  if (!fold.folded || state.expanded) {
+    textHtml = `<div class="t-text">${fmtText(state.text)}</div>` +
+      (fold.folded ? `<span class="${isIos ? 'more-inline' : 'more-block'}" data-expand="1">收起</span>` : '');
+  } else if (isIos) {
+    textHtml = `<div class="t-text">${fmtText(fold.visible)}... <span class="more-inline" data-expand="1">显示更多</span></div>`;
+  } else {
+    textHtml = `<div class="t-text">${fmtText(fold.visible)}</div><span class="more-block" data-expand="1">显示更多</span>`;
+  }
+
+  return `<article class="tweet">
+    <div class="t-av"><img src="${state.avatar}" alt=""></div>
+    <div class="t-body">
+      <div class="t-head">
+        <div class="t-author">
+          <span class="t-name">${esc(state.name)}</span>
+          ${SVG.blue}
+          <span class="t-handle">${esc(state.handle)} · ${esc(state.time)}</span>
+        </div>
+        <span style="color:var(--x-sub);flex-shrink:0">${isIos ? SVG.xRight : SVG.more}</span>
+      </div>
+      ${textHtml}
+      ${renderMedia()}
+      <div class="t-acts">
+        <span class="act">${SVG.reply}</span>
+        <span class="act">${SVG.rt}</span>
+        <span class="act">${SVG.like}</span>
+        <span class="act">${SVG.views}</span>
+        <span class="act">${SVG.bm}</span>
+        <span class="act">${SVG.share}</span>
+      </div>
+    </div>
+  </article>`;
+}
+
+function render() {
+  const th = state.theme === 'dark' ? 'theme-dark' : '';
+  document.getElementById('btnExpand').textContent = state.expanded ? '收起全文' : '展开全文';
+
+  document.getElementById('thumbs').innerHTML = state.media.map((m, i) => `
+    <div class="th">
+      ${m.kind === 'video' ? `<video src="${m.src.startsWith('blob:') || m.src.includes('#') ? m.src : m.src + '#t=0.05'}" muted preload="auto"></video>` : `<img src="${m.src}" alt="">`}
+      <div class="th-ops">
+        ${i > 0 ? `<button onclick="moveM(${i},-1)">←</button>` : ''}
+        ${i < state.media.length - 1 ? `<button onclick="moveM(${i},1)">→</button>` : ''}
+        <button class="del" onclick="delM(${i})">×</button>
+      </div>
+    </div>
+  `).join('');
+
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <div class="phone">
+      <div class="screen x-surface ${th}">
+        <div class="ios-status">
+          <span>12:12</span>
+          <span class="ios-status-r">
+            <svg width="16" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8zm-3.8-2a5.8 5.8 0 017.6 0l1.3-1.4a7.8 7.8 0 00-10.2 0l1.3 1.4zm-2.8-2.8a9.8 9.8 0 0113.2 0L16 3.4a11.8 11.8 0 00-16 0l1.4 1.4z"/></svg>
+            <svg width="24" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.8" y="0.8" width="20.4" height="10.4" rx="2.6" stroke="currentColor" stroke-width="1.3" opacity=".5"/><rect x="2.6" y="2.6" width="15" height="6.8" rx="1.4" fill="currentColor"/><rect x="22.3" y="3.8" width="2" height="4.4" rx="1" fill="currentColor" opacity=".5"/></svg>
+          </span>
+        </div>
+        <div class="ctx" style="padding-top:8px;padding-bottom:8px"><div class="ctx-av"></div><div class="ctx-ls"><div class="ctx-l" style="width:74%"></div><div class="ctx-l" style="width:48%"></div></div></div>
+        ${renderTweet('ios')}
+        <div class="ctx"><div class="ctx-av"></div><div class="ctx-ls"><div class="ctx-l" style="width:38%"></div><div class="ctx-l" style="width:88%"></div><div class="ctx-l" style="width:66%"></div></div></div>
+        <div class="ios-fab">+</div>
+      </div>
+    </div>
+
+    <div class="web x-surface ${th}">
+      ${renderTweet('web')}
+      <div class="ctx" style="padding:14px 16px"><div class="ctx-av"></div><div class="ctx-ls"><div class="ctx-l" style="width:30%"></div><div class="ctx-l" style="width:80%"></div></div></div>
+    </div>
+  `;
+
+  stage.querySelectorAll('[data-expand]').forEach(el => el.addEventListener('click', () => { state.expanded = !state.expanded; render(); }));
+  stage.querySelectorAll('[data-carousel]').forEach(el => {
+    let down = false, sx = 0, sl = 0;
+    el.addEventListener('mousedown', e => { down = true; sx = e.pageX - el.offsetLeft; sl = el.scrollLeft; });
+    window.addEventListener('mouseup', () => { down = false; });
+    el.addEventListener('mousemove', e => { if (!down) return; e.preventDefault(); el.scrollLeft = sl - ((e.pageX - el.offsetLeft) - sx) * 1.25; });
+  });
+  stage.querySelectorAll('[data-vidwrap]').forEach(wrap => {
+    const v = wrap.querySelector('video'), playBtn = wrap.querySelector('[data-vidplay]'), muteBtn = wrap.querySelector('[data-vidmute]');
+    const showFirst = () => { try { if (v.paused && v.currentTime < 0.04) v.currentTime = 0.05; } catch {} };
+    if (v.readyState >= 1) showFirst(); else v.addEventListener('loadedmetadata', showFirst, { once: true });
+    const toggle = () => { if (v.paused) { v.play().catch(()=>{}); playBtn.classList.add('playing'); } else { v.pause(); playBtn.classList.remove('playing'); } };
+    playBtn.addEventListener('click', toggle); v.addEventListener('click', toggle);
+    muteBtn.addEventListener('click', e => { e.stopPropagation(); v.muted = !v.muted; muteBtn.style.opacity = v.muted ? '1' : '.45'; });
+  });
+}
+
+function addFiles(files) {
+  const arr = Array.from(files);
+  if (!arr.length) return;
+  const vid = arr.find(f => f.type.startsWith('video/'));
+  if (vid) {
+    const url = URL.createObjectURL(vid);
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => {
+      state.media = [{ kind: 'video', name: vid.name, src: url, w: v.videoWidth, h: v.videoHeight, duration: v.duration }];
+      render();
+    };
+    v.src = url;
+    return;
+  }
+  if (state.media[0] && state.media[0].kind === 'video') state.media = [];
+  const imgs = arr.filter(f => f.type.startsWith('image/'));
+  imgs.slice(0, 4 - state.media.length).forEach(file => {
+    const r = new FileReader();
+    r.onload = ev => {
+      const im = new Image();
+      im.onload = () => { state.media.push({ kind: 'image', name: file.name || 'img.png', src: ev.target.result, w: im.naturalWidth, h: im.naturalHeight }); render(); };
+      im.src = ev.target.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+window.moveM = (i, d) => { const n = i + d; if (n < 0 || n >= state.media.length) return; [state.media[i], state.media[n]] = [state.media[n], state.media[i]]; render(); };
+window.delM = i => { state.media.splice(i, 1); render(); };
+
+// 预留给 Slack / 无头脚本直接注入渲染的干净 API
+window.setPreviewPost = function({ text, media, theme, profile }) {
+  if (typeof text === 'string') { state.text = text; document.getElementById('txt').value = text; }
+  if (Array.isArray(media)) state.media = media;
+  if (theme === 'dark' || theme === 'light') {
+    state.theme = theme;
+    document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+  }
+  if (profile && typeof profile === 'object') {
+    if (profile.name) state.name = profile.name;
+    if (profile.handle) state.handle = profile.handle;
+    if (profile.avatar) state.avatar = profile.avatar;
+  }
+  state.expanded = false;
+  render();
+};
+
+// 生成「手机端 + 网页端」双端拼接 PNG DataURL（导出与发 Slack 共用）
+async function buildDualPNGDataUrl() {
+    const scale = 2, pad = 28, gap = 28;
+    const isDark = state.theme === 'dark';
+    const cardBg = isDark ? '#000' : '#fff', fg = isDark ? '#e7e9ea' : '#0f1419', sub = isDark ? '#71767b' : '#536471';
+    const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+
+    const mediaDrawables = [];
+    if (state.media.length && state.media[0].kind === 'video') {
+      const vidEl = document.querySelector('#stage video');
+      if (vidEl && vidEl.readyState >= 2) mediaDrawables.push({ el: vidEl, w: vidEl.videoWidth, h: vidEl.videoHeight });
+    } else {
+      for (const im of state.media.slice(0, 2)) {
+        const el = await loadImg(im.src);
+        mediaDrawables.push({ el, w: el.naturalWidth, h: el.naturalHeight });
+      }
+    }
+
+    const av = await loadImg(state.avatar).catch(() => null);
+    const drawCover = (ctx, d, x, y, w, h, r) => {
+      ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.clip();
+      const ir = d.w / d.h, tr = w / h;
+      let sx = 0, sy = 0, sw = d.w, sh = d.h;
+      if (ir > tr) { sw = d.h * tr; sx = (d.w - sw) / 2; } else { sh = d.w / tr; sy = (d.h - sh) / 2; }
+      ctx.drawImage(d.el, sx, sy, sw, sh, x, y, w, h);
+      ctx.restore();
+    };
+
+    const wrapLines = (ctx, text, maxW) => {
+      const lines = [];
+      for (const para of text.split('\n')) {
+        if (!para) { lines.push(''); continue; }
+        let line = '';
+        for (const g of toGraphemes(para)) {
+          if (ctx.measureText(line + g).width > maxW) { lines.push(line); line = g; } else line += g;
+        }
+        if (line) lines.push(line);
+      }
+      return lines;
+    };
+
+    const pW = 390, wW = 600;
+    const totalW = pad * 2 + pW + gap + wW;
+    const tmp = document.createElement('canvas').getContext('2d');
+
+    const fIos = foldPhone(state.text), fWeb = foldWeb(state.text);
+    const iosTxt = (!fIos.folded || state.expanded) ? state.text : fIos.visible + '... 显示更多';
+    const webTxt = (!fWeb.folded || state.expanded) ? state.text : fWeb.visible;
+
+    tmp.font = '400 15.5px -apple-system, "PingFang SC", sans-serif';
+    const iosLines = wrapLines(tmp, iosTxt, 317);
+    tmp.font = '400 15px -apple-system, "PingFang SC", sans-serif';
+    const webLines = wrapLines(tmp, webTxt, 518);
+
+    const iosMediaH = !mediaDrawables.length ? 0 : (state.media.length === 1 ? Math.round(317 / clampAr(state.media[0].w, state.media[0].h)) : 217);
+    const webMediaH = !mediaDrawables.length ? 0 : (state.media.length === 1 ? Math.round(518 / clampAr(state.media[0].w, state.media[0].h)) : 350);
+
+    const iosH = Math.ceil(64 + iosLines.length * 21.5 + (iosMediaH ? iosMediaH + 12 : 0) + 46);
+    const webH = Math.ceil(58 + webLines.length * 20 + (fWeb.folded && !state.expanded ? 22 : 0) + (webMediaH ? webMediaH + 12 : 0) + 46);
+    const totalH = pad * 2 + Math.max(iosH, webH);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = totalW * scale; canvas.height = totalH * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#0c0d10'; ctx.fillRect(0, 0, totalW, totalH);
+
+    const drawCard = (ox, oy, cw, ch, isIos, lines, foldObj, mH) => {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(ox, oy, cw, ch, isIos ? 26 : 16); ctx.clip();
+      ctx.fillStyle = cardBg; ctx.fillRect(ox, oy, cw, ch);
+      const lx = ox + (isIos ? 63 : 66), avX = ox + (isIos ? 13 : 16), avY = oy + (isIos ? 14 : 12);
+      if (av) { ctx.save(); ctx.beginPath(); ctx.arc(avX + 20, avY + 20, 20, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(av, avX, avY, 40, 40); ctx.restore(); }
+      const fs = isIos ? 15.5 : 15, lh = isIos ? 21.5 : 20;
+      ctx.fillStyle = fg; ctx.font = `700 ${fs}px -apple-system, "PingFang SC", sans-serif`;
+      ctx.fillText(state.name, lx, avY + 15);
+      const nw = ctx.measureText(state.name).width;
+      ctx.fillStyle = sub; ctx.font = `400 ${fs - 0.5}px -apple-system, "PingFang SC", sans-serif`;
+      ctx.fillText(`${state.handle} · ${state.time}`, lx + nw + 10, avY + 15);
+
+      ctx.font = `400 ${fs}px -apple-system, "PingFang SC", sans-serif`;
+      let y = avY + 37;
+      lines.forEach((l, li) => {
+        if (!l) { y += lh; return; }
+        if (isIos && foldObj.folded && !state.expanded && li === lines.length - 1 && l.endsWith('显示更多')) {
+          const pre = l.slice(0, -4);
+          ctx.fillStyle = fg; ctx.fillText(pre, lx, y);
+          ctx.fillStyle = '#1d9bf0'; ctx.fillText('显示更多', lx + ctx.measureText(pre).width, y);
+        } else {
+          ctx.fillStyle = fg; ctx.fillText(l, lx, y);
+        }
+        y += lh;
+      });
+      if (!isIos && foldObj.folded && !state.expanded) { ctx.fillStyle = '#1d9bf0'; ctx.fillText('显示更多', lx, y); y += lh; }
+      if (mediaDrawables.length) {
+        y += 4;
+        if (state.media.length === 1) {
+          drawCover(ctx, mediaDrawables[0], lx, y, isIos ? 317 : 518, mH, 14);
+        } else {
+          const cardW = isIos ? 255 : 412;
+          drawCover(ctx, mediaDrawables[0], lx, y, cardW, mH, 14);
+          if (mediaDrawables[1]) drawCover(ctx, mediaDrawables[1], lx + cardW + (isIos ? 4 : 6), y, cardW, mH, 14);
+        }
+      }
+      ctx.restore();
+    };
+
+    drawCard(pad, pad, pW, iosH, true, iosLines, fIos, iosMediaH);
+    drawCard(pad + pW + gap, pad, wW, webH, false, webLines, fWeb, webMediaH);
+    return canvas.toDataURL('image/png');
+}
+
+async function exportDualPNG() {
+  try {
+    const dataUrl = await buildDualPNGDataUrl();
+    const a = document.createElement('a');
+    a.download = `X双端预览_${Date.now()}.png`;
+    a.href = dataUrl;
+    a.click();
+    toast('已导出双端预览图 PNG');
+  } catch (e) {
+    toast('导出失败，请重试');
+  }
+}
+
+async function sendToSlack() {
+  const btn = document.getElementById('btnSlack');
+  const prev = btn.textContent;
+  btn.disabled = true; btn.textContent = '发送中…';
+  try {
+    const stRes = await fetch('/api/slack/status');
+    const st = await stRes.json();
+    if (!st.configured) {
+      toast('请先按 SLACK_SETUP.md 填好 .env 并重启 node server.js');
+      return;
+    }
+    let channelId = st.channelId || localStorage.getItem('xsim_slack_ch') || '';
+    if (!channelId) {
+      channelId = (prompt('请输入目标 Slack 频道 ID（如 C0123456789）：') || '').trim();
+      if (!channelId) return;
+      localStorage.setItem('xsim_slack_ch', channelId);
+    }
+    const pngBase64 = await buildDualPNGDataUrl();
+    const res = await fetch('/api/slack/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pngBase64, text: state.text, channelId })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '发送失败');
+    toast(`已发送到 Slack 频道 ${data.channelId}`);
+  } catch (e) {
+    toast(e.message || '发送失败（请确认用 node server.js 启动）');
+  } finally {
+    btn.disabled = false; btn.textContent = prev;
+  }
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+(function init() {
+  if (new URLSearchParams(location.search).get('headless') === '1') {
+    document.body.classList.add('headless');
+  }
+  document.getElementById('txt').value = state.text;
+  document.getElementById('txt').addEventListener('input', e => { state.text = e.target.value; render(); });
+
+  document.querySelectorAll('#themeSeg button').forEach(b => b.addEventListener('click', () => {
+    state.theme = b.dataset.theme;
+    document.querySelectorAll('#themeSeg button').forEach(x => x.classList.toggle('active', x === b));
+    render();
+  }));
+
+  const drop = document.getElementById('drop'), fileIn = document.getElementById('fileIn');
+  drop.addEventListener('click', () => fileIn.click());
+  fileIn.addEventListener('change', e => { addFiles(e.target.files); fileIn.value = ''; });
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('dragover'); addFiles(e.dataTransfer.files); });
+  window.addEventListener('paste', e => {
+    if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length) addFiles(e.clipboardData.files);
+  });
+
+  document.getElementById('btnClear').addEventListener('click', () => {
+    state.text = ''; state.media = []; state.expanded = false;
+    document.getElementById('txt').value = ''; render();
+  });
+  document.getElementById('btnSampleVid').addEventListener('click', () => {
+    state.text = SAMPLE_VID.text; state.media = SAMPLE_VID.media.map(x => ({ ...x })); state.expanded = false;
+    document.getElementById('txt').value = state.text; render();
+  });
+  document.getElementById('btnSampleImg').addEventListener('click', () => {
+    state.text = SAMPLE_IMG.text; state.media = SAMPLE_IMG.media.map(x => ({ ...x })); state.expanded = false;
+    document.getElementById('txt').value = state.text; render();
+  });
+  document.getElementById('btnExpand').addEventListener('click', () => { state.expanded = !state.expanded; render(); });
+  document.getElementById('btnSlack').addEventListener('click', sendToSlack);
+  document.getElementById('btnExport').addEventListener('click', exportDualPNG);
+
+  render();
+
+  if (location.protocol.startsWith('http') && !document.body.classList.contains('headless')) {
+    fetch('/api/slack/status').then(r => r.json()).then(st => {
+      if (st && st.profile) {
+        if (st.profile.name) state.name = st.profile.name;
+        if (st.profile.handle) state.handle = st.profile.handle;
+        if (st.profile.avatar) state.avatar = st.profile.avatar;
+        render();
+      }
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

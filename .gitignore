@@ -1,0 +1,16 @@
+# Secrets & local config
+.env
+.env.local
+
+# Dependencies
+node_modules/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Temporary renders
+slack_preview.png
+preview.png
+tmp/
